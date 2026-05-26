@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TERCOMP - Terminal Computer OS & Emulator Dashboard</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=VT323&family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="logo-area">
+                <span class="logo-icon">💾</span>
+                <div class="logo-text">
+                    <h1>TERCOMP</h1>
+                    <p>Terminal Computer OS v1.0.0</p>
+                </div>
+            </div>
+            <div class="status-panel">
+                <div class="status-indicator">
+                    <span class="status-led" id="statusLed"></span>
+                    <span class="status-label" id="statusLabel">SYSTEM READY</span>
+                </div>
+                <div class="clock-display" id="clockDisplay">2026-05-25 15:00:00</div>
+            </div>
+        </header>
+
+        <!-- Main Dashboard Content -->
+        <main class="dashboard-grid">
+            
+            <!-- Left Panel: CRT Monitor -->
+            <section class="monitor-card">
+                <div class="card-header">
+                    <h2><span class="header-dot green"></span>CRT MONITOR (80x25 VGA TEXT)</h2>
+                    <div class="monitor-controls">
+                        <label for="colorTheme">THEME:</label>
+                        <select id="colorTheme">
+                            <option value="phosphor-green">Phosphor Green</option>
+                            <option value="classic-amber">Classic Amber</option>
+                            <option value="cyber-cyan">Cyber Cyan</option>
+                        </select>
+                        <button id="btnFullscreen" class="btn text-btn" title="Toggle Fullscreen">📺 FULLSCREEN</button>
+                    </div>
+                </div>
+                
+                <!-- The CRT Screen -->
+                <div class="crt-container">
+                    <button class="fullscreen-exit-btn" id="btnFullscreenExit">✕ Exit Fullscreen</button>
+                    <div class="crt-bezel">
+                        <div class="crt-screen phosphor-green" id="crtScreen">
+                            <div class="scanlines"></div>
+                            <div class="screen-glow"></div>
+                            <!-- Terminal display text grid -->
+                            <pre class="terminal-grid" id="terminalGrid"></pre>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="keyboard-capture" id="keyboardCaptureZone">
+                    <p>Click inside the terminal screen to capture keyboard input</p>
+                    <span class="capture-status" id="captureStatus">NOT CAPTURING</span>
+                </div>
+            </section>
+
+            <!-- Right Panel: Debugger Control Deck -->
+            <section class="control-deck">
+                
+                <!-- CPU Execution Control Panel -->
+                <div class="deck-card execution-card">
+                    <h3><span class="card-icon">⚡</span>EXECUTION CONTROL</h3>
+                    <div class="control-buttons">
+                        <button id="btnRun" class="btn primary">RUN</button>
+                        <button id="btnPause" class="btn secondary" disabled>PAUSE</button>
+                        <button id="btnStep" class="btn secondary">STEP</button>
+                        <button id="btnReboot" class="btn warning">REBOOT</button>
+                    </div>
+                    <div class="slider-group">
+                        <label for="speedSlider">CPU SPEED: <span id="speedVal">1000 Hz</span></label>
+                        <input type="range" id="speedSlider" min="1" max="5000" value="1000">
+                    </div>
+                </div>
+
+                <!-- CPU Registers Display -->
+                <div class="deck-card registers-card">
+                    <h3><span class="card-icon">⚙️</span>CPU REGISTERS</h3>
+                    <div class="registers-grid">
+                        <div class="reg-box">
+                            <span class="reg-name">AX</span>
+                            <span class="reg-val" id="reg-ax">0000</span>
+                        </div>
+                        <div class="reg-box">
+                            <span class="reg-name">BX</span>
+                            <span class="reg-val" id="reg-bx">0000</span>
+                        </div>
+                        <div class="reg-box">
+                            <span class="reg-name">CX</span>
+                            <span class="reg-val" id="reg-cx">0000</span>
+                        </div>
+                        <div class="reg-box">
+                            <span class="reg-name">DX</span>
+                            <span class="reg-val" id="reg-dx">0000</span>
+                        </div>
+                        <div class="reg-box">
+                            <span class="reg-name">SI</span>
+                            <span class="reg-val" id="reg-si">0000</span>
+                        </div>
+                        <div class="reg-box">
+                            <span class="reg-name">DI</span>
+                            <span class="reg-val" id="reg-di">0000</span>
+                        </div>
+                        <div class="reg-box">
+                            <span class="reg-name">SP</span>
+                            <span class="reg-val" id="reg-sp">7C00</span>
+                        </div>
+                        <div class="reg-box">
+                            <span class="reg-name">BP</span>
+                            <span class="reg-val" id="reg-bp">0000</span>
+                        </div>
+                    </div>
+                    <div class="registers-grid segments-grid">
+                        <div class="reg-box segment">
+                            <span class="reg-name">CS</span>
+                            <span class="reg-val" id="reg-cs">0000</span>
+                        </div>
+                        <div class="reg-box segment">
+                            <span class="reg-name">DS</span>
+                            <span class="reg-val" id="reg-ds">0000</span>
+                        </div>
+                        <div class="reg-box segment">
+                            <span class="reg-name">ES</span>
+                            <span class="reg-val" id="reg-es">0000</span>
+                        </div>
+                        <div class="reg-box segment">
+                            <span class="reg-name">SS</span>
+                            <span class="reg-val" id="reg-ss">0000</span>
+                        </div>
+                    </div>
+                    <div class="reg-box ip-box">
+                        <span class="reg-name">IP (Instruction Pointer)</span>
+                        <span class="reg-val highlight" id="reg-ip">7C00</span>
+                    </div>
+                </div>
+
+                <!-- Flags & Status -->
+                <div class="deck-card flags-card">
+                    <h3><span class="card-icon">🚩</span>FLAGS</h3>
+                    <div class="flags-row">
+                        <div class="flag-indicator" id="flag-zf">
+                            <span class="flag-dot"></span>
+                            <span class="flag-label">ZF (Zero)</span>
+                        </div>
+                        <div class="flag-indicator" id="flag-cf">
+                            <span class="flag-dot"></span>
+                            <span class="flag-label">CF (Carry)</span>
+                        </div>
+                        <div class="flag-indicator" id="flag-sf">
+                            <span class="flag-dot"></span>
+                            <span class="flag-label">SF (Sign)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Assembly Code / Disassembly Monitor -->
+                <div class="deck-card disassembly-card">
+                    <h3><span class="card-icon">🔎</span>INSTRUCTION TRACE</h3>
+                    <div class="disasm-container" id="disasmList">
+                        <!-- Loaded by JS -->
+                    </div>
+                </div>
+
+                <!-- Disk Operations & Build Tools -->
+                <div class="deck-card disk-card">
+                    <h3><span class="card-icon">💽</span>DISK DRIVE A: (MicroFS)</h3>
+                    <div class="disk-controls">
+                        <button id="btnDownloadImg" class="btn secondary">DOWNLOAD DISK IMAGE</button>
+                        <div class="file-upload-wrapper">
+                            <label for="diskUpload" class="file-upload-label">UPLOAD CUSTOM IMAGE</label>
+                            <input type="file" id="diskUpload" accept=".img,.bin">
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <!-- Log Panel -->
+        <footer class="system-logs">
+            <div class="log-header">
+                <h3>💾 SYSTEM LOGS / VM OUTPUT</h3>
+                <button id="btnClearLogs" class="btn text-btn">CLEAR</button>
+            </div>
+            <div class="log-body" id="logBody">
+                <div class="log-line system">[System] Welcome to TERCOMP Web Emulator v1.0.0.</div>
+                <div class="log-line system">[System] Ready to load bios image.</div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Include Web Emulator Logic -->
+    <!-- The compiled tercomp.img will be dynamically loaded via fetch, or fallback to compiled base64 array -->
+    <script src="web_emu.js"></script>
+</body>
+</html>

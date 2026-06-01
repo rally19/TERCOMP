@@ -8,19 +8,19 @@ This wiki provides deep technical insights into the architecture, filesystem des
 
 ## 📖 Wiki Contents
 
-### 1. [System Architecture & Memory Map](file:///d:/Desktop%20Projects/TERCOMP/wiki/Architecture.md)
+### 1. [System Architecture & Memory Map](Architecture.md)
 Learn about the bootloader sequence, real-mode execution, segmented memory mappings, and MBR partition schemes.
 
-### 2. [TerFS Partitioned Filesystem](file:///d:/Desktop%20Projects/TERCOMP/wiki/TerFS-Filesystem.md)
+### 2. [TerFS Partitioned Filesystem](TerFS-Filesystem.md)
 Explore the custom 2-partition TerFS layout, Sector Allocation Table (SAT) sector allocation/deallocation strategies, and 32-byte directory entry formats.
 
-### 3. [Kernel Commands & Shell Engine](file:///d:/Desktop%20Projects/TERCOMP/wiki/Kernel-Commands.md)
+### 3. [Kernel Commands & Shell Engine](Kernel-Commands.md)
 Detailed documentation of all shell commands, navigation, interactive editing, path resolutions, and program execution.
 
-### 4. [BIOS Interrupt Reference Table](file:///d:/Desktop%20Projects/TERCOMP/wiki/BIOS-Interrupts.md)
+### 4. [BIOS Interrupt Reference Table](BIOS-Interrupts.md)
 Refer to the standard and custom BIOS interrupts utilized by the guest OS for screen rendering, keyboard queues, disk read/writes, and clocks.
 
-### 5. [Emulator Backends (Python & Javascript)](file:///d:/Desktop%20Projects/TERCOMP/wiki/Emulator-Backends.md)
+### 5. [Emulator Backends (Python & Javascript)](Emulator-Backends.md)
 Examine the custom instruction decoders, ModR/M and ALU decoding, video memory rendering, and keyboard event routing implementations.
 
 ---

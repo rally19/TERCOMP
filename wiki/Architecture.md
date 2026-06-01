@@ -21,7 +21,7 @@ Real-mode memory addressing uses a `Segment:Offset` format ($Segment \times 16 +
 
 ## 2. Bootloader and MBR Layout
 
-The first sector (LBA 0) of the disk image `tercomp.img` contains the MBR bootloader (`boot.asm`).
+The first sector (LBA 0) of the disk image `tercomp.img` contains the MBR bootloader ([boot.asm](https://github.com/rally19/TERCOMP/blob/main/boot.asm)).
 
 ### Bootloader Sequence:
 1. BIOS reads LBA 0 to physical address `0x7C00` and executes it.
@@ -45,7 +45,7 @@ Offset `446` (0x1BE) in the MBR sector contains the partition table entries mapp
 ## 3. Real-Mode Segment Boundaries
 
 TERCOMP enforces strict segment boundaries during operations:
-* **Code/Data Segment (`CS` / `DS`)**: Set to `0x0800` during kernel operations. Data structures, file buffers, and shell string variables reside within this segment.
+* **Code/Data Segment (`CS` / `DS`)**: Set to `0x0800` during kernel operations ([kernel.asm](https://github.com/rally19/TERCOMP/blob/main/kernel.asm)). Data structures, file buffers, and shell string variables reside within this segment.
 * **Stack Segment (`SS`)**: Set to `0x0000` with the stack pointer `SP` initialized to `0x7C00` (growing downwards), providing a safe stack region.
 * **User-Space Segments**: When running binaries (via `run`), the kernel reads the binary from disk to segment `0x1000`, sets `ES` and `DS` to `0x1000`, and executes a far call:
   ```asm

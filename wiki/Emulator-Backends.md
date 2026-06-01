@@ -1,8 +1,8 @@
 # Emulator Backends (Python & Javascript)
 
 TERCOMP is executed on two separate custom-built x86 real-mode emulation environments:
-1. **Python Emulator (`emu.py`)**: Runs directly in the terminal, rendering CGA VRAM to standard terminal console cells.
-2. **Javascript Emulator (`web_emu.js`)**: Runs in the browser web dashboard, rendering CGA VRAM to an HTML5 canvas CRT display simulation.
+1. **Python Emulator ([emu.py](https://github.com/rally19/TERCOMP/blob/main/emu.py))**: Runs directly in the terminal, rendering CGA VRAM to standard terminal console cells.
+2. **Javascript Emulator ([web_emu.js](https://github.com/rally19/TERCOMP/blob/main/web_emu.js))**: Runs in the browser web dashboard, rendering CGA VRAM to an HTML5 canvas CRT display simulation.
 
 ---
 
@@ -58,7 +58,7 @@ The ALU immediate groups (opcodes `0x80`, `0x81`, `0x83`) execute arithmetic ope
 Keyboard inputs are queued as **16-bit scan+ASCII BIOS words**: `(scanCode << 8) | ascii`.
 * Arrow keys generate scan codes `0x48` (Up), `0x50` (Down), `0x4B` (Left), and `0x4D` (Right), with ASCII character code `0xE0`.
 * Backspace generates scan code `0x0E` and ASCII `0x08`.
-* Enter generates scan code `0x1C` and ASCII `0x0D`.
+* Arrow keys are pushed to the queue to be read by programs (like Snake or Pong) or the shell directly.
 
 ### Browser Keyboard Event Route:
 In the Javascript emulator, browser keyboard events are captured, mapped, and pushed to the queue:
@@ -80,7 +80,7 @@ If the CPU is halted at an `INT 16h` instruction, pushing a key clears the `wait
 
 When the guest OS requests sector writes (`INT 13h, AH=03h`):
 1. **RAM-to-Disk Transfer**: The emulator copies `sectorsCount * 512` bytes from segment `ES:BX` inside virtual RAM directly to the virtual disk data block array at `lba * 512`.
-2. **File Flush (Python Emulator)**: In `emu.py`, the emulator writes the updated sector buffer directly back to the physical `tercomp.img` file on the host machine:
+2. **File Flush (Python Emulator)**: In [emu.py](https://github.com/rally19/TERCOMP/blob/main/emu.py), the emulator writes the updated sector buffer directly back to the physical `tercomp.img` file on the host machine:
    ```python
    with open(self.image_path, "r+b") as f:
        f.seek(disk_offset)

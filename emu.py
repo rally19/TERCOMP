@@ -7,6 +7,7 @@ import msvcrt
 
 class X86Emulator:
     def __init__(self, img_path):
+        self.img_path = img_path
         self.ram = bytearray(1024 * 1024)  # 1 MB RAM
         self.regs = {
             'ax': 0, 'bx': 0, 'cx': 0, 'dx': 0,
@@ -152,7 +153,7 @@ class X86Emulator:
             if mod == 0:
                 base = disp
             else:
-                base = self.regs['bp'] + disp
+                base = self.regs['bp']
         elif rm == 7: base = self.regs['bx']
         
         if rm != 6 or mod != 0:
@@ -734,8 +735,10 @@ class X86Emulator:
                     res = self.get_reg8(rm) | val
                     self.set_reg8(rm, res)
                 else:
-                    res = self.read_mem8(ea) | val
+                    old_val = self.read_mem8(ea)
+                    res = old_val | val
                     self.write_mem8(ea, res)
+                    print(f"[DEBUG] OR Mem8: EA={ea:05X} (offset {ea & 0xFFFF:04X}), Old={old_val:02X}, Val={val:02X}, Res={res:02X}, DX={self.regs['dx']:04X}")
                 self.update_flags(res, False)
                 self.regs['cf'] = 0
                 return
@@ -837,6 +840,8 @@ class X86Emulator:
             elif opcode == 0x39:
                 val1 = self.get_reg16(rm) if is_reg else self.read_mem16(ea)
                 val2 = self.get_reg16(reg)
+                if not is_reg and ea is not None and (0x9E00 <= (ea & 0xFFFF) <= 0xA000):
+                    print(f"[DEBUG] CMP mem16 [0x{ea & 0xFFFF:04X}] (val={val1}) with reg16 (val={val2})")
                 diff = val1 - val2
                 self.regs['cf'] = 1 if val1 < val2 else 0
                 self.update_flags(diff, True)
@@ -896,23 +901,41 @@ class X86Emulator:
                 self.regs['ip'] += 1
                 val = self.get_reg8(rm) if is_reg else self.read_mem8(ea)
                 
-                # Check extension (reg field in ModR/M specifies the operation)
-                if reg == 7: # CMP
-                    diff = val - imm
-                    self.regs['cf'] = 1 if val < imm else 0
-                    self.update_flags(diff, False)
-                elif reg == 0: # ADD
+                res = None
+                cf = None
+                if reg == 0: # ADD
                     res = val + imm
-                    self.regs['cf'] = 1 if res > 0xFF else 0
-                    if is_reg: self.set_reg8(rm, res)
-                    else: self.write_mem8(ea, res)
-                    self.update_flags(res, False)
+                    cf = 1 if res > 0xFF else 0
+                elif reg == 1: # OR
+                    res = val | imm
+                    cf = 0
+                elif reg == 2: # ADC
+                    res = val + imm + self.regs['cf']
+                    cf = 1 if res > 0xFF else 0
+                elif reg == 3: # SBB
+                    res = val - imm - self.regs['cf']
+                    cf = 1 if val < (imm + self.regs['cf']) else 0
+                elif reg == 4: # AND
+                    res = val & imm
+                    cf = 0
                 elif reg == 5: # SUB
                     res = val - imm
-                    self.regs['cf'] = 1 if val < imm else 0
-                    if is_reg: self.set_reg8(rm, res)
-                    else: self.write_mem8(ea, res)
+                    cf = 1 if val < imm else 0
+                elif reg == 6: # XOR
+                    res = val ^ imm
+                    cf = 0
+                elif reg == 7: # CMP
+                    res = val - imm
+                    cf = 1 if val < imm else 0
+                
+                if res is not None:
+                    res &= 0xFF
+                    if reg != 7:
+                        if is_reg: self.set_reg8(rm, res)
+                        else: self.write_mem8(ea, res)
                     self.update_flags(res, False)
+                    if cf is not None:
+                        self.regs['cf'] = cf
                 return
 
             # 0x81: ALU r/m16, imm16
@@ -921,22 +944,41 @@ class X86Emulator:
                 self.regs['ip'] += 2
                 val = self.get_reg16(rm) if is_reg else self.read_mem16(ea)
                 
-                if reg == 7: # CMP
-                    diff = val - imm
-                    self.regs['cf'] = 1 if val < imm else 0
-                    self.update_flags(diff, True)
-                elif reg == 0: # ADD
+                res = None
+                cf = None
+                if reg == 0: # ADD
                     res = val + imm
-                    self.regs['cf'] = 1 if res > 0xFFFF else 0
-                    if is_reg: self.set_reg16(rm, res)
-                    else: self.write_mem16(ea, res)
-                    self.update_flags(res, True)
+                    cf = 1 if res > 0xFFFF else 0
+                elif reg == 1: # OR
+                    res = val | imm
+                    cf = 0
+                elif reg == 2: # ADC
+                    res = val + imm + self.regs['cf']
+                    cf = 1 if res > 0xFFFF else 0
+                elif reg == 3: # SBB
+                    res = val - imm - self.regs['cf']
+                    cf = 1 if val < (imm + self.regs['cf']) else 0
+                elif reg == 4: # AND
+                    res = val & imm
+                    cf = 0
                 elif reg == 5: # SUB
                     res = val - imm
-                    self.regs['cf'] = 1 if val < imm else 0
-                    if is_reg: self.set_reg16(rm, res)
-                    else: self.write_mem16(ea, res)
+                    cf = 1 if val < imm else 0
+                elif reg == 6: # XOR
+                    res = val ^ imm
+                    cf = 0
+                elif reg == 7: # CMP
+                    res = val - imm
+                    cf = 1 if val < imm else 0
+                
+                if res is not None:
+                    res &= 0xFFFF
+                    if reg != 7:
+                        if is_reg: self.set_reg16(rm, res)
+                        else: self.write_mem16(ea, res)
                     self.update_flags(res, True)
+                    if cf is not None:
+                        self.regs['cf'] = cf
                 return
 
             # 0x83: ALU r/m16, imm8 (sign-extended)
@@ -946,25 +988,42 @@ class X86Emulator:
                 self.regs['ip'] += 1
                 val = self.get_reg16(rm) if is_reg else self.read_mem16(ea)
                 
-                if reg == 7: # CMP
-                    diff = (val - imm) & 0xFFFF
-                    # Carry flag check
-                    unsigned_val = val
-                    unsigned_imm = imm & 0xFFFF
-                    self.regs['cf'] = 1 if unsigned_val < unsigned_imm else 0
-                    self.update_flags(diff, True)
-                elif reg == 0: # ADD
-                    res = (val + imm) & 0xFFFF
-                    self.regs['cf'] = 1 if (val + imm) > 0xFFFF or (val + imm) < 0 else 0
-                    if is_reg: self.set_reg16(rm, res)
-                    else: self.write_mem16(ea, res)
-                    self.update_flags(res, True)
+                imm_u = imm & 0xFFFF
+                res = None
+                cf = None
+                if reg == 0: # ADD
+                    res = val + imm_u
+                    cf = 1 if res > 0xFFFF else 0
+                elif reg == 1: # OR
+                    res = val | imm_u
+                    cf = 0
+                elif reg == 2: # ADC
+                    res = val + imm_u + self.regs['cf']
+                    cf = 1 if res > 0xFFFF else 0
+                elif reg == 3: # SBB
+                    res = val - imm_u - self.regs['cf']
+                    cf = 1 if val < (imm_u + self.regs['cf']) else 0
+                elif reg == 4: # AND
+                    res = val & imm_u
+                    cf = 0
                 elif reg == 5: # SUB
-                    res = (val - imm) & 0xFFFF
-                    self.regs['cf'] = 1 if val < (imm & 0xFFFF) else 0
-                    if is_reg: self.set_reg16(rm, res)
-                    else: self.write_mem16(ea, res)
+                    res = val - imm_u
+                    cf = 1 if val < imm_u else 0
+                elif reg == 6: # XOR
+                    res = val ^ imm_u
+                    cf = 0
+                elif reg == 7: # CMP
+                    res = val - imm_u
+                    cf = 1 if val < imm_u else 0
+                
+                if res is not None:
+                    res &= 0xFFFF
+                    if reg != 7:
+                        if is_reg: self.set_reg16(rm, res)
+                        else: self.write_mem16(ea, res)
                     self.update_flags(res, True)
+                    if cf is not None:
+                        self.regs['cf'] = cf
                 return
 
             # 0xC6: MOV r/m8, imm8
@@ -1194,9 +1253,56 @@ class X86Emulator:
                 src_data = self.disk_data[disk_offset:disk_offset + size]
                 self.ram[dest_offset:dest_offset + len(src_data)] = src_data
                 
+                print(f"[DEBUG] Read LBA {lba} ({sectors_count} sectors) to RAM offset 0x{dest_offset:05X}. First 16 bytes: {src_data[:16].hex()}")
+                
                 # Clear Carry Flag (success)
                 self.regs['cf'] = 0
                 self.regs['ax'] = (0x00 << 8) | sectors_count # AH=00 (success), AL=sectors read
+            elif ah == 0x03: # Write sectors
+                sectors_count = self.regs['ax'] & 0xFF
+                cylinder = (self.regs['cx'] >> 8) & 0xFF
+                sector = self.regs['cx'] & 0x3F
+                head = (self.regs['dx'] >> 8) & 0xFF
+                drive = self.regs['dx'] & 0xFF
+                
+                # CHS LBA mapping:
+                lba = (cylinder * 2 + head) * 18 + (sector - 1)
+                disk_offset = lba * 512
+                
+                src_offset = self.get_phys_addr('es', self.regs['bx'])
+                size = sectors_count * 512
+                
+                # Write from RAM to disk image buffer
+                dest_data = self.ram[src_offset:src_offset + size]
+                self.disk_data[disk_offset:disk_offset + len(dest_data)] = dest_data
+                
+                print(f"[DEBUG] Write LBA {lba} ({sectors_count} sectors) from RAM offset 0x{src_offset:05X}. First 16 bytes: {dest_data[:16].hex()}")
+                
+                # Save changes back to physical disk file
+                try:
+                    with open(self.img_path, 'r+b') as f:
+                        f.seek(disk_offset)
+                        f.write(dest_data)
+                except Exception as e:
+                    print(f"Error saving to disk file: {e}")
+                
+                # Clear Carry Flag (success)
+                self.regs['cf'] = 0
+                self.regs['ax'] = (0x00 << 8) | sectors_count # AH=00 (success), AL=sectors written
+            elif ah == 0x08: # Get drive parameters
+                # Return standard 1.44MB floppy geometry
+                # CH = max cylinder = 79 (0x4F)
+                # CL = max sector (18 = 0x12) | (max cylinder high 2 bits (0) << 6) = 0x12
+                # DH = max head = 1 (0x01)
+                # DL = number of drives (1)
+                # BL = drive type (0x04 for 1.44MB floppy)
+                self.regs['cf'] = 0
+                self.regs['ax'] = 0
+                self.regs['cx'] = (0x4F << 8) | 0x12
+                self.regs['dx'] = (0x01 << 8) | 0x01
+                self.regs['bx'] = 0x0004
+                self.regs['di'] = 0
+                self.regs['es'] = 0
             return
 
         # 4. INT 15h (System Services / APM Power management)

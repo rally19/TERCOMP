@@ -35,7 +35,7 @@ start:
     xor bx, bx              ; ES:BX = 0x0800:0000 (0x8000)
 
     mov ah, 0x02            ; BIOS Read Sectors function
-    mov al, 8               ; Number of sectors to read (8 sectors = 4096 bytes)
+    mov al, 16              ; Number of sectors to read (16 sectors = 8192 bytes)
     mov ch, 0               ; Cylinder 0
     mov cl, 2               ; Sector 2 (Sector 1 is this bootloader)
     mov dh, 0               ; Head 0
@@ -88,6 +88,36 @@ load_msg    db "Reading Kernel sectors...", 0x0D, 0x0A, 0
 run_msg     db "Jumping to Kernel...", 0x0D, 0x0A, 0
 error_msg   db "DISK READ ERROR! Boot halted.", 0x0D, 0x0A, 0
 
-; Pad boot sector to 510 bytes, and add boot signature
-times 510-($-$$) db 0
+; Pad boot sector to 446 bytes for partition table
+times 446-($-$$) db 0
+
+; MBR Partition Table (64 bytes total)
+; Partition 1 (Drive C:) - 16 bytes
+db 0x80 ; Bootable
+db 0x00 ; Start Head
+db 0x12 ; Start Sector 18
+db 0x00 ; Start Cylinder 0
+db 0x1F ; Partition Type (custom TerFS)
+db 0x01 ; End Head
+db 0x0C ; End Sector 12
+db 0x27 ; End Cylinder 39
+dd 17   ; Start LBA
+dd 1399 ; Total Sectors (699.5 KB)
+
+; Partition 2 (Drive D:) - 16 bytes
+db 0x00 ; Non-bootable
+db 0x01 ; Start Head
+db 0x0D ; Start Sector 13
+db 0x27 ; Start Cylinder 39
+db 0x1F ; Partition Type (custom TerFS)
+db 0x01 ; End Head
+db 0x09 ; End Sector 9
+db 0x4F ; End Cylinder 79
+dd 1416 ; Start LBA
+dd 1440 ; Total Sectors (720 KB)
+
+; Partition entries 3 and 4 (empty)
+times 32 db 0
+
+; Signature (2 bytes)
 dw 0xAA55

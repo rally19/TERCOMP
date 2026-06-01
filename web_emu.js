@@ -238,7 +238,7 @@ class WebX86Emulator {
         else if (rm === 5) base = this.regs['di'];
         else if (rm === 6) {
             if (mod === 0) base = disp;
-            else base = this.regs['bp'] + disp;
+            else base = this.regs['bp'];
         }
         else if (rm === 7) base = this.regs['bx'];
         
@@ -1400,6 +1400,37 @@ class WebX86Emulator {
                     this.log("Disk INT 13h read failed: No disk loaded.", "error");
                     this.regs['cf'] = 1; // failure
                 }
+            } else if (ah === 0x03) {
+                const sectorsCount = this.regs['ax'] & 0xFF;
+                const cylinder = (this.regs['cx'] >> 8) & 0xFF;
+                const sector = this.regs['cx'] & 0x3F;
+                const head = (this.regs['dx'] >> 8) & 0xFF;
+                
+                const lba = (cylinder * 2 + head) * 18 + (sector - 1);
+                const diskOffset = lba * 512;
+                
+                const ramSrc = this.getPhysAddr('es', this.regs['bx']);
+                const size = sectorsCount * 512;
+                
+                if (this.diskData) {
+                    for (let i = 0; i < size; i++) {
+                        this.diskData[diskOffset + i] = this.ram[ramSrc + i];
+                    }
+                    this.regs['cf'] = 0; // success
+                    this.regs['ax'] = sectorsCount; // sectors written
+                } else {
+                    this.log("Disk INT 13h write failed: No disk loaded.", "error");
+                    this.regs['cf'] = 1; // failure
+                }
+            } else if (ah === 0x08) {
+                // Get drive parameters
+                this.regs['cf'] = 0;
+                this.regs['ax'] = 0;
+                this.regs['cx'] = (0x4F << 8) | 0x12; // Cyl 79, Sec 18
+                this.regs['dx'] = (0x01 << 8) | 0x01; // Head 1, 1 drive
+                this.regs['bx'] = 0x0004; // Drive type 4 (1.44MB Floppy)
+                this.regs['di'] = 0;
+                this.regs['es'] = 0;
             }
             return;
         }
@@ -2182,36 +2213,7 @@ document.addEventListener('keydown', (e) => {
         e.preventDefault();
     }
     
-    // Check if emulator is waiting for key in the kernel read_line
-    const isKernelInput = emulator.waitingForKey && (emulator.regs['cs'] === 0x0800);
-    
-    if (isKernelInput) {
-        if (e.key === 'ArrowLeft') {
-            emulator.handleCursorLeft();
-            return;
-        } else if (e.key === 'ArrowRight') {
-            emulator.handleCursorRight();
-            return;
-        } else if (e.key === 'ArrowUp') {
-            emulator.handleHistoryUp();
-            return;
-        } else if (e.key === 'ArrowDown') {
-            emulator.handleHistoryDown();
-            return;
-        } else if (e.key === 'Backspace') {
-            emulator.handleBackspaceInline();
-            return;
-        } else if (e.key === 'Delete') {
-            emulator.handleDeleteInline();
-            return;
-        } else if (e.key.length === 1) {
-            const ascii = e.key.charCodeAt(0);
-            if (ascii >= 32 && ascii <= 126) {
-                emulator.handlePrintableInline(ascii);
-                return;
-            }
-        }
-    }
+
     
     // Fallback normal key handling for programs/bootloader
     const scanCodes = {

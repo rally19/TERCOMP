@@ -83,6 +83,17 @@ class WebX86Emulator {
     }
 
     reboot() {
+        // Wake up CRT screen if powered down
+        const screen = document.getElementById('crtScreen');
+        if (screen && screen.classList.contains('power-off')) {
+            screen.classList.remove('power-off');
+            screen.classList.add('power-on');
+            setTimeout(() => {
+                screen.classList.remove('power-on');
+                screen.classList.add('crt-screen-flicker');
+            }, 600);
+        }
+
         this.regs = {
             ax: 0, bx: 0, cx: 0, dx: 0,
             si: 0, di: 0, sp: 0x7C00, bp: 0,
@@ -1453,6 +1464,13 @@ class WebX86Emulator {
                     this.running = false;
                     this.halted = true;
                     this.updateUI();
+                    
+                    // Collapse screen on APM power off
+                    const screen = document.getElementById('crtScreen');
+                    if (screen) {
+                        screen.classList.remove('power-on', 'crt-screen-flicker');
+                        screen.classList.add('power-off');
+                    }
                 }
             }
             return;
@@ -2129,8 +2147,256 @@ class WebX86Emulator {
     }
 }
 
+// =====================================================================
+// CRT Monitor Static Noise Overlay Effect
+// =====================================================================
+class CRTStaticEffect {
+    constructor(canvasId) {
+        this.canvas = document.getElementById(canvasId);
+        if (!this.canvas) return;
+        this.ctx = this.canvas.getContext('2d');
+        
+        // Offscreen canvas for pixelated retro noise grid
+        this.offscreenCanvas = document.createElement('canvas');
+        this.offscreenCanvas.width = 256;
+        this.offscreenCanvas.height = 160;
+        this.offscreenCtx = this.offscreenCanvas.getContext('2d');
+        
+        // Second offscreen canvas for applying wave distortions
+        this.distortedCanvas = document.createElement('canvas');
+        this.distortedCanvas.width = 256;
+        this.distortedCanvas.height = 160;
+        this.distortedCtx = this.distortedCanvas.getContext('2d');
+        
+        this.opacity = 0.08; // slightly higher base opacity for a more pronounced analog feel
+        this.themeColor = '#33ff33'; // default green
+        
+        // Dual rolling hum bar variables (simulates AC line interference and scan hum)
+        this.humBarY = 0;
+        this.humBarSpeed = 0.25;
+        this.humBarHeight = 35;
+        
+        this.humBar2Y = 40;
+        this.humBar2Speed = 0.7; // faster, thinner secondary bar
+        this.humBar2Height = 15;
+        
+        this.isPowerCycle = false;
+        
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        
+        // Start animation loop
+        this.start();
+    }
+    
+    resize() {
+        if (!this.canvas) return;
+        const rect = this.canvas.parentElement.getBoundingClientRect();
+        this.canvas.width = rect.width || 320;
+        this.canvas.height = rect.height || 240;
+    }
+    
+    setThemeColor(color) {
+        this.themeColor = color;
+    }
+    
+    setOpacity(opacity) {
+        this.opacity = opacity;
+    }
+    
+    generateNoise() {
+        const width = this.offscreenCanvas.width;
+        const height = this.offscreenCanvas.height;
+        const imgData = this.offscreenCtx.createImageData(width, height);
+        const data = imgData.data;
+        
+        // Parse hex color to rgb
+        let rVal = 51, gVal = 255, bVal = 51;
+        if (this.themeColor.startsWith('#')) {
+            const hex = this.themeColor.slice(1);
+            if (hex.length === 6) {
+                rVal = parseInt(hex.slice(0, 2), 16);
+                gVal = parseInt(hex.slice(2, 4), 16);
+                bVal = parseInt(hex.slice(4, 6), 16);
+            }
+        }
+        
+        // Move hum bars down
+        this.humBarY += this.humBarSpeed;
+        if (this.humBarY > height) this.humBarY = -this.humBarHeight;
+        
+        this.humBar2Y += this.humBar2Speed;
+        if (this.humBar2Y > height) this.humBar2Y = -this.humBar2Height;
+        
+        // Occasional random horizontal radio frequency interference (RFI) streaks
+        let rfiY = -1;
+        let rfiHeight = 0;
+        let rfiIntensity = 0;
+        if (Math.random() < 0.25) {
+            rfiY = Math.floor(Math.random() * height);
+            rfiHeight = Math.floor(Math.random() * 3) + 1; // 1-3 pixels thick
+            rfiIntensity = Math.random() * 0.8 + 0.2;
+        }
+        
+        for (let y = 0; y < height; y++) {
+            // Hum bar 1 modulation (Slow, thick AC Hum)
+            let humIntensity1 = 0;
+            const distToHum1 = Math.abs(y - this.humBarY);
+            if (distToHum1 < this.humBarHeight) {
+                const factor = Math.cos((distToHum1 / this.humBarHeight) * Math.PI * 0.5);
+                humIntensity1 = factor * 0.5;
+            }
+            
+            // Hum bar 2 modulation (Fast, thin scan ripple)
+            let humIntensity2 = 0;
+            const distToHum2 = Math.abs(y - this.humBar2Y);
+            if (distToHum2 < this.humBar2Height) {
+                const factor = Math.cos((distToHum2 / this.humBar2Height) * Math.PI * 0.5);
+                humIntensity2 = factor * 0.45;
+            }
+            
+            // Combined hum intensity
+            const combinedHum = 1.0 + humIntensity1 + humIntensity2;
+            
+            // RFI line modulation
+            let rfiMod = 1.0;
+            if (rfiY !== -1 && y >= rfiY && y < rfiY + rfiHeight) {
+                rfiMod = 1.0 + rfiIntensity * (Math.random() * 2.0);
+            }
+            
+            for (let x = 0; x < width; x++) {
+                const idx = (y * width + x) * 4;
+                
+                // Base noise grain
+                const rand = Math.random();
+                let grain = rand * 255 * combinedHum * rfiMod;
+                
+                // Sony Trinitron style Aperture Grille simulation (phosphor vertical columns)
+                if (x % 3 === 0) {
+                    grain *= 0.72; // slight shadow mask effect
+                }
+                
+                // Colorized grain mapping
+                data[idx] = Math.min(255, rVal * (grain / 255));
+                data[idx + 1] = Math.min(255, gVal * (grain / 255));
+                data[idx + 2] = Math.min(255, bVal * (grain / 255));
+                
+                // High density alpha mask with random pixel dropouts
+                data[idx + 3] = rand > 0.42 ? 255 : 0; 
+            }
+        }
+        this.offscreenCtx.putImageData(imgData, 0, 0);
+    }
+    
+    render() {
+        if (!this.canvas || !this.ctx || this.isPowerCycle) return;
+        
+        // 1. Generate new frame of phosphor noise static
+        this.generateNoise();
+        
+        // 2. Perform line-by-line sync distortion (H-Sync weave wave and random tear lines)
+        this.distortedCtx.clearRect(0, 0, 256, 160);
+        
+        const time = Date.now() * 0.007;
+        
+        for (let y = 0; y < 160; y++) {
+            // Sinusoidal electromagnetic wave warping (horizontal hold deflection)
+            // We increase wave amplitude near the top of the monitor area to simulate sync lag
+            const topFactor = 1.5 - (y / 160) * 0.9;
+            const wave = Math.sin(y * 0.06 + time) * Math.cos(y * 0.02 - time * 0.35) * topFactor * 1.5;
+            
+            // Random horizontal scanline tears (micro h-sync losses)
+            let jitter = 0;
+            const rand = Math.random();
+            if (rand < 0.012) {
+                // Small micro-tear
+                jitter = (Math.random() - 0.5) * 3.5;
+            } else if (rand < 0.001) {
+                // Large sync rip
+                jitter = (Math.random() - 0.5) * 14.0;
+            }
+            
+            const dx = wave + jitter;
+            
+            this.distortedCtx.drawImage(
+                this.offscreenCanvas,
+                0, y, 256, 1,
+                dx, y, 256, 1
+            );
+        }
+        
+        // 3. Render distorted offscreen buffer stretched to main canvas size
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        this.ctx.imageSmoothingEnabled = false;
+        this.ctx.drawImage(this.distortedCanvas, 0, 0, this.canvas.width, this.canvas.height);
+        
+        // 4. Programmatic high-frequency tube refresh flicker
+        const currentOpacity = this.opacity * (0.75 + Math.random() * 0.5);
+        this.canvas.style.opacity = currentOpacity;
+    }
+    
+    start() {
+        const tick = () => {
+            this.render();
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    }
+    
+    triggerPowerCycle(callback) {
+        const screen = document.getElementById('crtScreen');
+        if (!screen) {
+            if (callback) callback();
+            return;
+        }
+        
+        this.isPowerCycle = true;
+        screen.classList.remove('power-on', 'crt-screen-flicker');
+        screen.classList.add('power-off');
+        
+        // During power-off collapse, render full-amplitude white-noise glitch
+        let glitchFrames = 0;
+        const glitchInterval = setInterval(() => {
+            if (!this.canvas || !this.ctx) return;
+            const w = this.canvas.width;
+            const h = this.canvas.height;
+            const imgData = this.ctx.createImageData(w, h);
+            for (let i = 0; i < imgData.data.length; i += 4) {
+                const val = Math.random() * 255;
+                imgData.data[i] = val;
+                imgData.data[i+1] = val;
+                imgData.data[i+2] = val;
+                imgData.data[i+3] = 255;
+            }
+            this.ctx.putImageData(imgData, 0, 0);
+            
+            glitchFrames++;
+        }, 30);
+        
+        setTimeout(() => {
+            clearInterval(glitchInterval);
+            this.isPowerCycle = false;
+            
+            if (callback) callback();
+            
+            // Re-power on screen sequence
+            setTimeout(() => {
+                screen.classList.remove('power-off');
+                screen.classList.add('power-on');
+                
+                setTimeout(() => {
+                    screen.classList.remove('power-on');
+                    screen.classList.add('crt-screen-flicker');
+                }, 600);
+            }, 250);
+            
+        }, 500);
+    }
+}
+
 // Initialise App
 const emulator = new WebX86Emulator();
+window.crtStaticEffect = new CRTStaticEffect('crtStatic');
 let runInterval = null;
 let cpuSpeed = 1000; // default Hz
 
@@ -2157,12 +2423,15 @@ if (themeSelect) {
         if (e.target.value === 'phosphor-green') {
             root.style.setProperty('--theme-color', 'var(--neon-green)');
             root.style.setProperty('--theme-glow', 'var(--neon-green-glow)');
+            if (window.crtStaticEffect) window.crtStaticEffect.setThemeColor('#33ff33');
         } else if (e.target.value === 'classic-amber') {
             root.style.setProperty('--theme-color', 'var(--neon-amber)');
             root.style.setProperty('--theme-glow', 'var(--neon-amber-glow)');
+            if (window.crtStaticEffect) window.crtStaticEffect.setThemeColor('#ffb000');
         } else if (e.target.value === 'cyber-cyan') {
             root.style.setProperty('--theme-color', 'var(--neon-cyan)');
             root.style.setProperty('--theme-glow', 'var(--neon-cyan-glow)');
+            if (window.crtStaticEffect) window.crtStaticEffect.setThemeColor('#00f0ff');
         }
     });
 }
@@ -2278,6 +2547,18 @@ const speedVal = document.getElementById('speedVal');
 
 function startEmulatorRun() {
     if (emulator.halted || emulator.running) return;
+    
+    // Power on CRT if it was powered off
+    const screen = document.getElementById('crtScreen');
+    if (screen && screen.classList.contains('power-off')) {
+        screen.classList.remove('power-off');
+        screen.classList.add('power-on');
+        setTimeout(() => {
+            screen.classList.remove('power-on');
+            screen.classList.add('crt-screen-flicker');
+        }, 600);
+    }
+    
     emulator.running = true;
     btnRun.disabled = true;
     btnPause.disabled = false;
@@ -2324,7 +2605,13 @@ if (btnStep) btnStep.addEventListener('click', () => {
 });
 if (btnReboot) btnReboot.addEventListener('click', () => {
     pauseEmulator();
-    emulator.reboot();
+    if (window.crtStaticEffect) {
+        window.crtStaticEffect.triggerPowerCycle(() => {
+            emulator.reboot();
+        });
+    } else {
+        emulator.reboot();
+    }
 });
 
 if (speedSlider && speedVal) {

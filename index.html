@@ -50,7 +50,8 @@
                 <div class="crt-container">
                     <button class="fullscreen-exit-btn" id="btnFullscreenExit">✕ Exit Fullscreen</button>
                     <div class="crt-bezel">
-                        <div class="crt-screen phosphor-green" id="crtScreen">
+                        <div class="crt-screen phosphor-green crt-screen-flicker" id="crtScreen">
+                            <canvas id="crtStatic" class="crt-static"></canvas>
                             <div class="scanlines"></div>
                             <div class="screen-glow"></div>
                             <!-- Terminal display text grid -->
